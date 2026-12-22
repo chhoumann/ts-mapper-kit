@@ -1,6 +1,6 @@
 {
   "name": "@chhoumann/ts-mapper-kit",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Conformance checks and a fuzzer for TypeScript 7.1 content mappers",
   "keywords": [
     "typescript",
