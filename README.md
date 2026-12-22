@@ -33,21 +33,10 @@ Each row is a test in [`test/host.test.ts`](test/host.test.ts), run against the 
 
 ## Quick start
 
-You need Node 24 or newer. The package is not on npm yet, so build a tarball with pnpm:
+You need Node 24 or newer. In your mapper's package, install the kit, then run `conform` with one or more valid source files:
 
 ```sh
-git clone https://github.com/chhoumann/ts-mapper-kit.git
-cd ts-mapper-kit
-pnpm install
-pnpm pack
-```
-
-The next commands assume that your mapper's package is in `my-mapper`, next to the clone. Install the tarball there, then run `conform` with one or more valid source files:
-
-```sh
-cd ../my-mapper
-npm install --save-dev \
-  ../ts-mapper-kit/chhoumann-ts-mapper-kit-0.1.0.tgz
+npm install --save-dev @chhoumann/ts-mapper-kit
 npx ts-mapper-kit conform . \
   --sample samples/page.tmpl
 ```
