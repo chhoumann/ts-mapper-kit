@@ -1,0 +1,1 @@
+{ "compilerOptions": { "strict": true, "noEmit": true, "target": "es2024", "module": "esnext", "moduleResolution": "bundler", "types": [] }, "include": ["*.ts", "*.tmpl"], "contentMappers": [{ "package": "template-mapper" }] }

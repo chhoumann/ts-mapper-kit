@@ -1,0 +1,7 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["src/index.ts", "src/cli.ts", "test/mappers/**/mapper.ts"],
+  "project": ["src/**", "test/**/*.ts"],
+  "ignore": ["test/fixtures/**"],
+  "treatConfigHintsAsErrors": true
+}

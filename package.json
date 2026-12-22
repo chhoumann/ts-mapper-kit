@@ -1,0 +1,47 @@
+{
+  "name": "@chhoumann/ts-mapper-kit",
+  "version": "0.1.0",
+  "description": "Conformance checks and a fuzzer for TypeScript 7.1 content mappers",
+  "keywords": [
+    "typescript",
+    "content-mapper",
+    "conformance",
+    "fuzzing"
+  ],
+  "license": "MIT",
+  "author": "Christian Bager Bach Houmann",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chhoumann/ts-mapper-kit.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@11.29.1",
+  "bin": {
+    "ts-mapper-kit": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "check": "pnpm build && tsc --noEmit && oxlint --deny-warnings && knip && vitest run",
+    "record": "node test/record.ts",
+    "prepack": "pnpm build"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "knip": "6.56.0",
+    "oxlint": "1.98.0",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}
