@@ -1,36 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 250" width="440" height="250" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 262" width="440" height="262" role="img" aria-labelledby="title desc">
   <title id="title">How conform, replay and proxy connect</title>
   <desc id="desc">conform sends samples to your mapper and can save a session with --out. proxy sits between TypeScript and your mapper and records a session. replay sends a saved session to your mapper.</desc>
   <defs>
     <marker id="end" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#818b98"/></marker>
     <marker id="start" viewBox="0 0 8 8" refX="1" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M8 0L0 4L8 8Z" fill="#818b98"/></marker>
   </defs>
-  <rect x="1" y="2" width="118" height="46" rx="6" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
-  <text x="60" y="29.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" fill="#1f2328">samples</text>
-  <rect x="161" y="2" width="118" height="46" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
-  <text x="220" y="29.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="600" fill="#1f2328">conform</text>
-  <rect x="321" y="2" width="118" height="46" rx="6" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
-  <text x="380" y="29.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" fill="#1f2328">your mapper</text>
-  <rect x="1" y="102" width="118" height="46" rx="6" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
-  <text x="60" y="129.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" fill="#1f2328">session.jsonl</text>
-  <rect x="161" y="102" width="118" height="46" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
-  <text x="220" y="129.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="600" fill="#1f2328">replay</text>
-  <rect x="321" y="102" width="118" height="46" rx="6" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
-  <text x="380" y="129.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" fill="#1f2328">your mapper</text>
-  <rect x="1" y="202" width="118" height="46" rx="6" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
-  <text x="60" y="229.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" fill="#1f2328">tsc or editor</text>
-  <rect x="161" y="202" width="118" height="46" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
-  <text x="220" y="229.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="13" font-weight="600" fill="#1f2328">proxy</text>
-  <rect x="321" y="202" width="118" height="46" rx="6" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
-  <text x="380" y="229.5" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" fill="#1f2328">your mapper</text>
-  <path d="M122 25H158" fill="none" stroke="#818b98" stroke-width="1.5" marker-end="url(#end)"/>
-  <path d="M122 125H158" fill="none" stroke="#818b98" stroke-width="1.5" marker-end="url(#end)"/>
-  <path d="M122 225H158" fill="none" stroke="#818b98" stroke-width="1.5" marker-end="url(#end)" marker-start="url(#start)"/>
-  <path d="M282 25H318" fill="none" stroke="#818b98" stroke-width="1.5" marker-end="url(#end)" marker-start="url(#start)"/>
-  <path d="M282 125H318" fill="none" stroke="#818b98" stroke-width="1.5" marker-end="url(#end)" marker-start="url(#start)"/>
-  <path d="M282 225H318" fill="none" stroke="#818b98" stroke-width="1.5" marker-end="url(#end)" marker-start="url(#start)"/>
-  <path d="M220 49V75H60V99" fill="none" stroke="#818b98" stroke-width="1.5" marker-end="url(#end)"/>
-  <path d="M220 201V175H60V151" fill="none" stroke="#818b98" stroke-width="1.5" marker-end="url(#end)"/>
-  <text x="230" y="79" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">saved with <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace">--out</tspan></text>
-  <text x="230" y="179" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">recorded</text>
+  <rect x="1" y="1" width="136" height="48" rx="6" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
+  <text x="69" y="30" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328">samples</text>
+  <rect x="1" y="107" width="136" height="48" rx="6" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
+  <text x="69" y="136" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="14" fill="#1f2328">session.jsonl</text>
+  <rect x="1" y="213" width="136" height="48" rx="6" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
+  <text x="69" y="242" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328">tsc or editor</text>
+  <rect x="173" y="1" width="106" height="48" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+  <text x="226" y="30" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="14" font-weight="600" fill="#1f2328">conform</text>
+  <rect x="173" y="107" width="106" height="48" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+  <text x="226" y="136" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="14" font-weight="600" fill="#1f2328">replay</text>
+  <rect x="173" y="213" width="106" height="48" rx="6" fill="#ddf4ff" stroke="#0969da" stroke-width="1.5"/>
+  <text x="226" y="242" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace" font-size="14" font-weight="600" fill="#1f2328">proxy</text>
+  <rect x="315" y="1" width="124" height="260" rx="6" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1"/>
+  <text x="377" y="136" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="14" fill="#1f2328">your mapper</text>
+  <path d="M140 25H170" fill="none" stroke="#818b98" stroke-width="1.5" marker-end="url(#end)"/>
+  <path d="M282 25H312" fill="none" stroke="#818b98" stroke-width="1.5" marker-end="url(#end)" marker-start="url(#start)"/>
+  <path d="M140 131H170" fill="none" stroke="#818b98" stroke-width="1.5" marker-end="url(#end)"/>
+  <path d="M282 131H312" fill="none" stroke="#818b98" stroke-width="1.5" marker-end="url(#end)" marker-start="url(#start)"/>
+  <path d="M140 237H170" fill="none" stroke="#818b98" stroke-width="1.5" marker-end="url(#end)" marker-start="url(#start)"/>
+  <path d="M282 237H312" fill="none" stroke="#818b98" stroke-width="1.5" marker-end="url(#end)" marker-start="url(#start)"/>
+  <path d="M226 50v28H69V104" fill="none" stroke="#818b98" stroke-width="1.5" marker-end="url(#end)"/>
+  <path d="M226 212v-28H69V158" fill="none" stroke="#818b98" stroke-width="1.5" marker-end="url(#end)"/>
+  <text x="147.5" y="70" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" fill="#59636e">saved with <tspan font-family="ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace">--out</tspan></text>
+  <text x="147.5" y="201" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="13" fill="#59636e">recorded</text>
 </svg>
