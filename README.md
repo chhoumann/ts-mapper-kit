@@ -54,7 +54,7 @@ The samples decide the coverage. Use every syntax your mapper supports, and incl
 
 | Check | Requirement |
 | --- | --- |
-| `handshake` | Replies are valid, `closeProject` returns null, and the process exits when stdin closes |
+| `handshake` | The mapper answers `initialize` within TypeScript's 5 seconds, replies are valid, `closeProject` returns null, and the process exits when stdin closes |
 | `framing` | A frame split in the middle of a multi-byte character decodes correctly |
 | `spans` | Spans, diagnostics and directives follow the protocol, also with CRLF line endings and an emoji prefix |
 | `unicode` | Replacing two unmapped letters with an emoji moves no span |

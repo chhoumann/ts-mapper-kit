@@ -31,7 +31,7 @@ export class MapperFailure extends Error {
 }
 
 /** The TS 7.1.2 host gives a mapper 5 seconds to answer `initialize`. It has no limit for other requests. */
-const INITIALIZE_TIMEOUT_MS = 5000;
+export const INITIALIZE_TIMEOUT_MS = 5000;
 
 interface Pending { resolve(result: any): void; reject(error: Error): void }
 
@@ -39,6 +39,7 @@ interface Pending { resolve(result: any): void; reject(error: Error): void }
 export class MapperClient {
   manifest: Manifest;
   timeoutMs: number;
+  initializeTimeoutMs: number;
   /** Everything sent to this process, in the order `replay` needs. */
   transcript: Message[] = [];
   child: ChildProcess;
@@ -49,9 +50,10 @@ export class MapperClient {
   #exited: Promise<number | null>;
 
   /** `live` holds the client for as long as its process runs, so an owner can kill what is left. */
-  constructor(manifest: Manifest, timeoutMs: number, live?: Set<MapperClient>) {
+  constructor(manifest: Manifest, timeoutMs: number, initializeTimeoutMs = INITIALIZE_TIMEOUT_MS, live?: Set<MapperClient>) {
     this.manifest = manifest;
     this.timeoutMs = timeoutMs;
+    this.initializeTimeoutMs = initializeTimeoutMs;
     this.child = spawn(manifest.exec[0], manifest.exec.slice(1), { cwd: manifest.dir, stdio: ["pipe", "pipe", "pipe"] });
     live?.add(this);
     const decoder = new Decoder();
@@ -100,7 +102,7 @@ export class MapperClient {
     if (this.#failure) return Promise.reject(this.#failure);
     const message = { jsonrpc: "2.0", id: `api${++this.#nextId}`, method, params };
     this.transcript.push(message);
-    const timeoutMs = method === "initialize" ? INITIALIZE_TIMEOUT_MS : this.timeoutMs;
+    const timeoutMs = method === "initialize" ? this.initializeTimeoutMs : this.timeoutMs;
     const expire = () => {
       if (!this.#pending.has(message.id)) return;
       const effect = method === "initialize" ? "tsc gives up after 5s" : "tsc has no limit here and would hang";

@@ -24,6 +24,18 @@ describe.concurrent("conform", () => {
   });
 });
 
+describe.concurrent("a mapper that needs 5.5 seconds to start", () => {
+  const slow = { ...loadManifest(join(MAPPERS, "template")), exec: ["sh", "-c", "sleep 5.5; exec node ./mapper.ts"] };
+  test("fails handshake with TypeScript's own limit, and nothing else runs", async () => {
+    const { findings, stats } = await conform({ manifest: slow, samples: TEMPLATES });
+    expect(findings.map((f) => f.message)).toEqual(["during handshake: no reply to initialize within 5000ms; tsc gives up after 5s"]);
+    expect(Object.keys(stats)).toEqual(["handshake"]);
+  });
+  test("passes the other checks, where the kit's own processes compete for the CPU", async () => {
+    expect((await conform({ manifest: slow, samples: TEMPLATES, only: "spans" })).findings).toEqual([]);
+  });
+});
+
 describe.concurrent("replay", () => {
   const markdown = loadManifest(join(MAPPERS, "markdown"));
   for (const session of ["tsc", "lsp"])

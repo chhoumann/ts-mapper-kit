@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Output, TransformResult } from "./protocol.ts";
-import { MapperClient, MapperFailure, type Manifest } from "./client.ts";
+import { INITIALIZE_TIMEOUT_MS, MapperClient, MapperFailure, type Manifest } from "./client.ts";
 import { fixedCases, mutate, random } from "./corpus.ts";
 import type { Message } from "./framing.ts";
 import { isIdentifierPart, normalise, validate, type Encoding } from "./validate.ts";
@@ -49,10 +49,13 @@ export interface Report {
 }
 
 interface Config extends Required<Pick<ConformOptions, "manifest" | "samples" | "seed" | "cases" | "timeoutMs">>, Pick<ConformOptions, "options" | "onlyCase"> {
+  initializeTimeoutMs: number;
   live: Set<MapperClient>;
 }
 
 const PROJECT = "kit:0";
+/** The checks after `handshake` run side by side, with about this many mapper processes at once. */
+const PROCESSES = 16;
 const show = (text: string, max = 160) => JSON.stringify(text.length > max ? `${text.slice(0, max)}...(${text.length} chars)` : text);
 
 /** First difference between two results, for messages a mapper author can act on. */
@@ -71,7 +74,7 @@ class Session {
   client: MapperClient;
   encoding: Encoding = "utf-16";
   constructor(config: Config) {
-    this.client = new MapperClient(config.manifest, config.timeoutMs, config.live);
+    this.client = new MapperClient(config.manifest, config.timeoutMs, config.initializeTimeoutMs, config.live);
   }
   static async open(config: Config): Promise<Session> {
     const session = new Session(config);
@@ -123,7 +126,7 @@ async function shrink(config: Config, sample: Sample, rule: string): Promise<str
 
 const checks = {
   async handshake(c: Context) {
-    const { client } = new Session(c);
+    const { client } = new Session({ ...c, initializeTimeoutMs: INITIALIZE_TIMEOUT_MS });
     const result = await client.initialize();
     c.assert();
     if (!["utf-8", "utf-16"].includes(result?.positionEncoding)) c.add("encoding", `positionEncoding is ${show(String(result?.positionEncoding))}; the host offers utf-8 and utf-16`);
@@ -354,10 +357,11 @@ const normaliseSafe = (source: string, output: Output, encoding: Encoding) => (v
 export async function conform({ seed = 1, cases = 200, timeoutMs = 2000, only, strict = false, ...rest }: ConformOptions): Promise<Report> {
   if (!rest.samples.length) throw new Error("conform needs at least one sample");
   if (only !== undefined && !checkNames.includes(only)) throw new Error(`unknown check "${only}"; expected one of ${checkNames.join(", ")}`);
-  const config: Config = { ...rest, seed, cases, timeoutMs, live: new Set() };
+  const config: Config = { ...rest, seed, cases, timeoutMs, initializeTimeoutMs: INITIALIZE_TIMEOUT_MS * PROCESSES, live: new Set() };
   const findings = new Map<string, Finding>();
   const stats: Report["stats"] = {};
-  await Promise.all(checkNames.filter((name) => !only || only === name).map(async (check) => {
+  const run = async (check: CheckName) => {
+    if (only && only !== check) return;
     const started = performance.now();
     let assertions = 0;
     const add: Add = (rule, message, { client, level = "error", ...extra } = {}) => {
@@ -373,7 +377,11 @@ export async function conform({ seed = 1, cases = 200, timeoutMs = 2000, only, s
       add(error.kind, `${check === "framing" ? "after a frame split inside a multi-byte character" : `during ${check}`}: ${error.message}`, { client: error.client });
     }
     stats[check] = { ms: Math.round(performance.now() - started), assertions };
-  }));
+  };
+  // The host's limit for `initialize` is only fair to a process that does not compete with 15 others, so handshake runs alone.
+  await run("handshake");
+  const neverStarted = [...findings.values()].some((f) => f.transcript.length === 1); // every other check would fail the same way
+  if (!neverStarted) await Promise.all(checkNames.filter((name) => name !== "handshake").map(run));
   for (const client of config.live) client.kill(); // checks that stopped early leave processes behind, which would keep Node alive
   const order = (f: Finding) => (f.level === "error" ? 0 : 100) + checkNames.indexOf(f.check);
   const sorted = [...findings.values()].toSorted((a, b) => order(a) - order(b));
