@@ -3,7 +3,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { Decoder, encode, type Message } from "../../src/framing.ts";
+import { Decoder, encode } from "../../src/framing.ts";
+import type { Message } from "../../src/protocol.ts";
 import { TSC } from "./project.ts";
 
 class Lsp {
@@ -26,13 +27,13 @@ class Lsp {
 
   #receive(message: Message) {
     if (message.method && message.id != null) {
-      const items = message.params?.items;
+      const items = (message.params as { items: unknown[] } | undefined)?.items ?? [];
       const result = message.method === "workspace/configuration" ? items.map(() => ({})) : null;
       this.child.stdin!.write(encode({ jsonrpc: "2.0", id: message.id, result }));
     } else if (!message.method) this.#pending.get(message.id as number)?.resolve(message);
   }
 
-  request(method: string, params?: unknown, timeoutMs = 30_000): Promise<Message> {
+  request(method: string, params?: unknown, timeoutMs = 30_000): Promise<any> {
     const id = ++this.#id;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error(`LSP ${method} timed out`)), timeoutMs);
@@ -46,7 +47,7 @@ class Lsp {
     this.child.stdin!.write(encode({ jsonrpc: "2.0", method, params }));
   }
 
-  async start(): Promise<Message> {
+  async start(): Promise<any> {
     const uri = pathToFileURL(this.root).href;
     const response = await this.request("initialize", {
       processId: process.pid,

@@ -1,9 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import type { Output, TransformResult } from "./protocol.ts";
-import { INITIALIZE_TIMEOUT_MS, MapperClient, MapperFailure, type Manifest } from "./client.ts";
+import { INITIALIZE_TIMEOUT_MS, MapperClient, MapperFailure, encodingOf, type FailureKind } from "./client.ts";
 import { fixedCases, mutate, random } from "./corpus.ts";
-import type { Message } from "./framing.ts";
-import { isIdentifierPart, normalise, validate, type Encoding } from "./validate.ts";
+import { DEFAULT_TIMEOUT_MS, checkInteger, checkTimeout } from "./input.ts";
+import type { Manifest } from "./manifest.ts";
+import { POSITION_ENCODINGS, RESERVED_SOURCES, SpanKind, type Encoding, type Message, type Output, type TransformResult } from "./protocol.ts";
+import { isIdentifierPart, normalise, validate, validateProject, type ValidationRule } from "./validate.ts";
 
 export interface Sample {
   /** File name with the extension the mapper handles, for example "page.tmpl". */
@@ -18,23 +19,28 @@ export interface ConformOptions {
   seed?: number;
   /** Random fuzz cases, on top of the fixed ones. Default 200. */
   cases?: number;
-  /** Limit per request, except `initialize`, which has the host's own 5 seconds. Default 2000. */
+  /** Limit for one reply. Default 5000. It does not change the 5 seconds that TypeScript allows for `initialize`. */
   timeoutMs?: number;
   /** Mapper options, as tsconfig.json would pass them. */
-  options?: unknown;
+  options?: object;
   /** Run a single check. */
   only?: CheckName;
-  /** Run a single fuzz case. */
-  onlyCase?: number;
+  /** Run a single fuzz case, and no other check. */
+  case?: number;
   /** Fail on warnings too. */
   strict?: boolean;
 }
+/** What a finding is about. With the check it forms a stable code, such as `fuzz/crash`. */
+export type Rule =
+  | ValidationRule | FailureKind | "encoding" | "diagnostic-source" | "close-project" | "eof-exit" | "chunk-split" | "encoding-shift"
+  | "not-exercised" | "rename-corruption" | "nondeterministic" | "state-leak" | "poisoned";
 export interface Finding {
   check: CheckName;
   level: "error" | "warn";
-  rule: string;
+  rule: Rule;
   message: string;
   count: number;
+  /** The fuzz case to run again, or the step of `stateful`. */
   case?: number;
   /** The source text that triggers the finding. Shrunk for fuzz findings. */
   input?: string;
@@ -45,10 +51,11 @@ export interface Report {
   /** False if there is an error, or with `strict`, any finding. */
   ok: boolean;
   findings: Finding[];
+  /** The checks that ran. One with no assertions found nothing to test in the samples. */
   stats: Partial<Record<CheckName, { ms: number; assertions: number }>>;
 }
 
-interface Config extends Required<Pick<ConformOptions, "manifest" | "samples" | "seed" | "cases" | "timeoutMs">>, Pick<ConformOptions, "options" | "onlyCase"> {
+interface Config extends Required<Pick<ConformOptions, "manifest" | "samples" | "seed" | "cases" | "timeoutMs">>, Pick<ConformOptions, "options" | "case"> {
   initializeTimeoutMs: number;
   live: Set<MapperClient>;
 }
@@ -78,16 +85,22 @@ class Session {
   }
   static async open(config: Config): Promise<Session> {
     const session = new Session(config);
-    const encoding = (await session.client.initialize())?.positionEncoding;
-    if (encoding !== "utf-8" && encoding !== "utf-16") throw new MapperFailure("protocol", `initialize returned positionEncoding ${JSON.stringify(encoding)}`);
-    session.encoding = encoding;
-    await session.client.openProject(PROJECT, config.options);
+    session.encoding = encodingOf(await session.client.initialize());
+    await session.openProject(PROJECT, config);
     return session;
+  }
+  /** Returns what is wrong with the reply. Throws if the mapper rejects its options, because it cannot be tested without valid ones. */
+  async openProject(project: string, { manifest, options }: Config) {
+    const result = await this.client.openProject(project, options);
+    const issues = validateProject(result, manifest.dynamicConfig);
+    if (!issues.length && result?.optionDiagnostics?.length)
+      throw new Error(`the mapper rejects ${options ? "these options" : "a project without options, so pass some"}: ${result.optionDiagnostics.map((d: { messageText: string }) => d.messageText).join("; ")}`);
+    return issues;
   }
   transform = (sample: Sample, project = PROJECT): Promise<TransformResult> => this.client.transform(project, `/project/${sample.name}`, sample.content);
 }
 
-type Add = (rule: string, message: string, extra?: { level?: "error" | "warn"; case?: number; input?: string; client?: MapperClient }) => void;
+type Add = (rule: Rule, message: string, extra?: { level?: "error" | "warn"; case?: number; input?: string; client?: MapperClient }) => void;
 interface Context extends Config { add: Add; assert(): void }
 
 async function once(config: Config, sample: Sample): Promise<TransformResult> {
@@ -100,7 +113,7 @@ async function once(config: Config, sample: Sample): Promise<TransformResult> {
 }
 
 /** Greedy delta debugging: drop ever smaller chunks while the same rule still fails. */
-async function shrink(config: Config, sample: Sample, rule: string): Promise<string> {
+async function shrink(config: Config, sample: Sample, rule: Rule): Promise<string> {
   const quick = { ...config, timeoutMs: Math.min(config.timeoutMs, 1000) };
   let session = await Session.open(quick);
   const fails = async (content: string) => {
@@ -108,7 +121,8 @@ async function shrink(config: Config, sample: Sample, rule: string): Promise<str
     try {
       return validate(content, await session.transform({ ...sample, content }), session.encoding).some((i) => i.level === "error" && i.rule === rule);
     } catch (error) {
-      return (error as MapperFailure).kind === rule;
+      if (!(error instanceof MapperFailure)) throw error;
+      return error.kind === rule;
     }
   };
   let { content } = sample;
@@ -126,17 +140,15 @@ async function shrink(config: Config, sample: Sample, rule: string): Promise<str
 
 const checks = {
   async handshake(c: Context) {
-    const { client } = new Session({ ...c, initializeTimeoutMs: INITIALIZE_TIMEOUT_MS });
+    const session = new Session({ ...c, initializeTimeoutMs: INITIALIZE_TIMEOUT_MS });
+    const { client } = session;
     const result = await client.initialize();
     c.assert();
-    if (!["utf-8", "utf-16"].includes(result?.positionEncoding)) c.add("encoding", `positionEncoding is ${show(String(result?.positionEncoding))}; the host offers utf-8 and utf-16`);
+    if (!POSITION_ENCODINGS.includes(result?.positionEncoding)) c.add("encoding", `positionEncoding is ${show(String(result?.positionEncoding))}; the host offers ${POSITION_ENCODINGS.join(" and ")}`);
     const source = result?.diagnosticSource;
-    if (typeof source !== "string" || !source.trim() || /^(typescript|tsc|ts|tsx|mts|cts|js|jsx|mjs|cjs|json|d\.ts)$/i.test(source)) c.add("diagnostic-source", `diagnosticSource ${show(String(source))} is empty or reserved by TypeScript`);
-    const project = (await client.openProject(PROJECT, c.options)) ?? {};
+    if (typeof source !== "string" || !source.trim() || RESERVED_SOURCES.includes(source.toLowerCase())) c.add("diagnostic-source", `diagnosticSource ${show(String(source))} is empty or reserved by TypeScript`);
+    for (const issue of await session.openProject(PROJECT, c)) c.add(issue.rule, issue.message, { client });
     c.assert();
-    if (c.manifest.dynamicConfig ? !project.configIdentity : project.configIdentity || project.watchedFiles?.length)
-      c.add("config-identity", `openProject result ${JSON.stringify(project)} does not match "dynamicConfig": ${c.manifest.dynamicConfig} in package.json`);
-    if (project.optionDiagnostics?.length) c.add("options", `mapper rejected its options: ${JSON.stringify(project.optionDiagnostics)}`);
     for (const sample of c.samples) await client.transform(PROJECT, `/project/${sample.name}`, sample.content);
     c.assert();
     if ((await client.closeProject(PROJECT)) !== null) c.add("close-project", "closeProject must reply with result null");
@@ -179,7 +191,7 @@ const checks = {
     session.client.kill();
   },
 
-  // Metamorphic: swapping two unmapped ASCII letters for an emoji (also two UTF-16 units) must not move any span.
+  // Metamorphic: swapping two unmapped ASCII letters or digits for an emoji (also two UTF-16 units) must not move any span.
   async unicode(c: Context) {
     const session = await Session.open(c);
     let compared = 0;
@@ -188,7 +200,7 @@ const checks = {
       const base = await session.transform(sample);
       if (validate(content, base, session.encoding).some((i) => i.level === "error")) continue; // reported by spans
       const covered = [base, ...(base.supplemental ?? [])].flatMap((o) => normalise(content, o, session.encoding));
-      const sites = [...content.matchAll(/[a-z]{2}/g)].map((m) => m.index).filter((i) => !covered.some((s) => i < s[2] + s[3] && i + 2 > s[2]));
+      const sites = [...content.matchAll(/[A-Za-z0-9]{2}/g)].map((m) => m.index).filter((i) => !covered.some((s) => i < s[2] + s[3] && i + 2 > s[2]));
       const rng = random(c.seed);
       for (let n = 0; n < 24 && sites.length; n++) {
         const at = sites.splice(rng.int(sites.length), 1)[0];
@@ -200,12 +212,12 @@ const checks = {
         const issue = validate(twin, result, session.encoding).find((i) => i.level === "error");
         const moved = issue ? issue.message : diff(spansOf(content, base, session.encoding), spansOf(twin, result, session.encoding), "spans");
         if (moved) {
-          c.add("encoding-shift", `${sample.name}: replacing 2 ASCII letters at ${at} with an emoji moved a span (${moved}); offsets are not in ${session.encoding}`, { input: twin, client: session.client });
+          c.add("encoding-shift", `${sample.name}: replacing 2 ASCII characters at ${at} with an emoji moved a span (${moved}); offsets are not in ${session.encoding}`, { input: twin, client: session.client });
           break;
         }
       }
     }
-    if (!compared) c.add("not-exercised", "no valid sample had a swappable unmapped letter pair, so encoding shifts were not tested", { level: "warn" });
+    if (!compared) c.add("not-exercised", "the samples have no text to test offsets with; add a --sample with two ASCII letters or digits in a row that no span covers, such as a comment or prose", { level: "warn" });
     session.client.kill();
   },
 
@@ -219,7 +231,7 @@ const checks = {
       const targets = new Map<number, string>();
       for (const output of [base, ...(base.supplemental ?? [])])
         for (const [vs, vl, os, , kind] of normalise(content, output, session.encoding))
-          if (kind === 0)
+          if (kind === SpanKind.Verbatim)
             for (const m of output.text.slice(vs, vs + vl).matchAll(/(?<![\p{ID_Continue}$"'./-])[\p{ID_Start}_$][\p{ID_Continue}$]*(?![\p{ID_Continue}$"'/-])|(?<=\.)[\p{ID_Start}_$][\p{ID_Continue}$]*/gu)) {
               const whole = !isIdentifierPart(output.text[vs + m.index - 1]) && !isIdentifierPart(output.text[vs + m.index + m[0].length]);
               if (whole && !RESERVED.has(m[0])) targets.set(os + m.index, m[0]);
@@ -235,7 +247,7 @@ const checks = {
         const landed = [result, ...(result.supplemental ?? [])].some((output) =>
           normaliseSafe(edited, output, session.encoding).some(([vs, vl, os, , kind]) => {
             const v = vs + at - os;
-            return kind === 0 && at >= os && at + fresh.length <= os + vl && output.text.slice(v, v + fresh.length) === fresh && !isIdentifierPart(output.text[v - 1]) && !isIdentifierPart(output.text[v + fresh.length]);
+            return kind === SpanKind.Verbatim && at >= os && at + fresh.length <= os + vl && output.text.slice(v, v + fresh.length) === fresh && !isIdentifierPart(output.text[v - 1]) && !isIdentifierPart(output.text[v + fresh.length]);
           }));
         if (!landed)
           c.add("rename-corruption", `${sample.name}: source offset ${at} is mapped to identifier ${show(name)}, but renaming it there gives ${show(edited.slice(Math.max(0, at - 24), at + fresh.length + 24))}, which the mapper does not read as that identifier; an IDE rename would corrupt this text`, { input: content, client: session.client });
@@ -281,7 +293,7 @@ const checks = {
     const rng = random(c.seed, 2);
     try {
       const session = await Session.open(c);
-      await session.client.openProject("kit:1", c.options);
+      await session.openProject("kit:1", c);
       const files = c.samples.flatMap((s) => [s, { ...s, name: s.name.replace(/(\.\w+)$/, "-2$1") }]);
       const steps = Array.from({ length: 40 }, () => {
         const file = rng.pick(files);
@@ -312,21 +324,22 @@ const checks = {
     };
     const sentinel = c.samples[0];
     const baseline = await once(c, sentinel);
-    const numbers = c.onlyCase !== undefined ? [c.onlyCase] : Array.from({ length: fixed.length + c.cases }, (_, n) => n);
-    const seen = new Set<string>();
+    const numbers = c.case !== undefined ? [c.case] : Array.from({ length: fixed.length + c.cases }, (_, n) => n);
+    const seen = new Set<Rule>();
     let deaths = 0;
     let session = await Session.open(c);
     for (const n of numbers) {
       const { label, sample } = build(n);
       if (session.client.dead) session = await Session.open(c);
-      let rule: string | undefined;
+      let rule: Rule | undefined;
       let message = "";
       try {
         const result = await session.transform(sample);
         const issue = validate(sample.content, result, session.encoding).find((i) => i.level === "error");
         if (issue) [rule, message] = [issue.rule, issue.message];
       } catch (error) {
-        [rule, message] = [(error as MapperFailure).kind, (error as Error).message];
+        if (!(error instanceof MapperFailure)) throw error;
+        [rule, message] = [error.kind, error.message];
       }
       c.assert();
       if (!rule) {
@@ -353,11 +366,29 @@ const virtualText = (result: TransformResult) => [result, ...(result.supplementa
 const spansOf = (source: string, result: TransformResult, encoding: Encoding) => [result, ...(result.supplemental ?? [])].map((o) => normalise(source, o, encoding));
 const normaliseSafe = (source: string, output: Output, encoding: Encoding) => (validate(source, output, encoding).some((i) => i.level === "error") ? [] : normalise(source, output, encoding));
 
-/** Runs the checks against a mapper, each in its own processes, and reports what a mapper author should fix. */
-export async function conform({ seed = 1, cases = 200, timeoutMs = 2000, only, strict = false, ...rest }: ConformOptions): Promise<Report> {
-  if (!rest.samples.length) throw new Error("conform needs at least one sample");
+/** Rejects a call that would test nothing, or something other than what the caller asked for. */
+function checkOptions({ manifest: { extensions }, samples, seed, cases, timeoutMs, options, only, case: fuzzCase }: Config & Pick<ConformOptions, "only">) {
+  if (!samples.length) throw new Error("conform needs at least one sample");
+  const handled = (name: string) => extensions.some((extension) => name.toLowerCase().endsWith(extension.toLowerCase()));
+  const stray = extensions.length ? samples.find(({ name }) => !handled(name)) : undefined;
+  if (stray) throw new Error(`sample "${stray.name}" does not end in ${extensions.join(" or ")}, the extensions in the mapper's package.json`);
+  checkInteger("seed", seed);
+  checkInteger("cases", cases);
+  checkTimeout(timeoutMs);
+  if (options !== undefined && (typeof options !== "object" || options === null || Array.isArray(options))) throw new Error(`options must be an object, as in tsconfig.json, got ${JSON.stringify(options)}`);
   if (only !== undefined && !checkNames.includes(only)) throw new Error(`unknown check "${only}"; expected one of ${checkNames.join(", ")}`);
-  const config: Config = { ...rest, seed, cases, timeoutMs, initializeTimeoutMs: INITIALIZE_TIMEOUT_MS * PROCESSES, live: new Set() };
+  if (fuzzCase === undefined) return;
+  checkInteger("case", fuzzCase);
+  if (only !== undefined && only !== "fuzz") throw new Error(`case ${fuzzCase} is a fuzz case, so the check cannot be "${only}"`);
+}
+
+/** Runs the checks against a mapper, each in its own processes, and reports what a mapper author should fix. */
+export async function conform({ seed = 1, cases = 200, timeoutMs = DEFAULT_TIMEOUT_MS, only, strict = false, ...rest }: ConformOptions): Promise<Report> {
+  // The host drops a byte order mark and replaces lone surrogates before it calls a mapper.
+  const samples = rest.samples.map((sample) => ({ ...sample, content: sample.content.replace(/^\uFEFF/, "").toWellFormed() }));
+  const config: Config = { ...rest, samples, seed, cases, timeoutMs, initializeTimeoutMs: INITIALIZE_TIMEOUT_MS * PROCESSES, live: new Set() };
+  checkOptions({ ...config, only });
+  if (config.case !== undefined) only = "fuzz";
   const findings = new Map<string, Finding>();
   const stats: Report["stats"] = {};
   const run = async (check: CheckName) => {
@@ -378,11 +409,14 @@ export async function conform({ seed = 1, cases = 200, timeoutMs = 2000, only, s
     }
     stats[check] = { ms: Math.round(performance.now() - started), assertions };
   };
-  // The host's limit for `initialize` is only fair to a process that does not compete with 15 others, so handshake runs alone.
-  await run("handshake");
-  const neverStarted = [...findings.values()].some((f) => f.transcript.length === 1); // every other check would fail the same way
-  if (!neverStarted) await Promise.all(checkNames.filter((name) => name !== "handshake").map(run));
-  for (const client of config.live) client.kill(); // checks that stopped early leave processes behind, which would keep Node alive
+  try {
+    // The host's limit for `initialize` is only fair to a process that does not compete with 15 others, so handshake runs alone.
+    await run("handshake");
+    const neverStarted = [...findings.values()].some((f) => f.transcript.length === 1); // every other check would fail the same way
+    if (!neverStarted) await Promise.all(checkNames.filter((name) => name !== "handshake").map(run));
+  } finally {
+    for (const client of config.live) client.kill(); // checks that stopped early leave processes behind, which would keep Node alive
+  }
   const order = (f: Finding) => (f.level === "error" ? 0 : 100) + checkNames.indexOf(f.check);
   const sorted = [...findings.values()].toSorted((a, b) => order(a) - order(b));
   return { ok: !sorted.some((f) => strict || f.level === "error"), findings: sorted, stats };

@@ -32,10 +32,10 @@ FAIL fuzz           25 assertions   8390ms
 ERROR fuzz/crash (3 times)
   case 15 (nested "{"): mapper exited (code 1)
   shrunk input: "{{"
-  rerun: ts-mapper-kit conform ./my-mapper --sample docs/page.tmpl --seed 1 --only fuzz --case 15
+  rerun: ts-mapper-kit conform ./my-mapper --sample docs/page.tmpl --sample docs/other.tmpl --seed 1 --only fuzz --case 15
 ```
 
-The exit code is 0 for a pass, 1 for findings and 2 for a usage error.
+The exit code is 0 if nothing failed, 1 if the mapper failed, and 2 if the kit could not test it, for example because of a bad flag, a sample with an extension the mapper does not declare, or options the mapper rejects.
 
 The samples decide the coverage. Use every syntax your mapper supports, and include some plain text that maps to nothing, which the `unicode` check needs.
 
@@ -45,9 +45,9 @@ The samples decide the coverage. Use every syntax your mapper supports, and incl
 | `--cases <n>` | Random fuzz cases, on top of about 36 fixed ones per sample. Default 200 |
 | `--strict` | Fail on warnings too |
 | `--only <check>` | Run one check |
-| `--case <n>` | Run one fuzz case |
+| `--case <n>` | Run one fuzz case, and no other check |
 | `--options <json>` | Mapper options, as `tsconfig.json` would pass them |
-| `--timeout <ms>` | Limit for one reply. Default 2000 |
+| `--timeout <ms>` | Limit for one reply. Raise it for a slow mapper. Default 5000 |
 | `--out <dir>` | Save the requests behind each finding as a session for `replay` |
 
 ## What it checks
@@ -57,18 +57,20 @@ The samples decide the coverage. Use every syntax your mapper supports, and incl
 | `handshake` | The mapper answers `initialize` within TypeScript's 5 seconds, replies are valid, `closeProject` returns null, and the process exits when stdin closes |
 | `framing` | A frame split in the middle of a multi-byte character decodes correctly |
 | `spans` | Spans, diagnostics and directives follow the protocol, also with CRLF line endings and an emoji prefix |
-| `unicode` | Replacing two unmapped letters with an emoji moves no span |
+| `unicode` | Replacing two unmapped letters or digits with an emoji moves no span |
 | `rename` | After the edit an IDE rename would make, the mapper reads the new name in the same place |
 | `determinism` | Repeated calls and fresh processes return the same result |
 | `stateful` | 40 mixed edits over several files and two projects, then 16 requests at once, match a fresh process |
 | `fuzz` | Hostile input gets a valid reply, and a valid file still transforms correctly afterwards |
+
+A check prints `skip` instead of `ok` if the samples gave it nothing to test. Add a sample that covers more syntax.
 
 ### Strict mode
 
 Errors come only from checks that a correct mapper should not fail. Two findings are warnings, because the kit cannot be sure:
 
 - `span-cuts-word`: a span maps a whole word to part of a source word. This is how a constant off-by-one shows up.
-- `not-exercised`: no sample had unmapped text for the `unicode` check.
+- `not-exercised`: no sample had text for the `unicode` check. Add one with two ASCII letters or digits in a row that no span covers, such as a comment or prose.
 
 `--strict` turns both into failures. Use it in CI if your mapper passes.
 
@@ -80,14 +82,16 @@ Errors come only from checks that a correct mapper should not fail. Two findings
 "exec": ["node", "./node_modules/@chhoumann/ts-mapper-kit/dist/cli.js", "proxy", "/tmp/session.jsonl", "node", "./mapper.js"]
 ```
 
-Then run `tsc --runExternalCode` or use your editor. Each start of the mapper overwrites the file. Replay it against the mapper without the proxy:
+The file name must end in `.jsonl`. Then run `tsc --runExternalCode` or use your editor. Each start of the mapper overwrites the file. Replay it against the mapper without the proxy:
 
 ```sh
 ts-mapper-kit replay ./my-mapper /tmp/session.jsonl
 ts-mapper-kit replay ./my-mapper /tmp/session.jsonl --no-compare --mutations 20
 ```
 
-The first command requires every reply to equal the recorded one. The second only requires valid replies, and also sends 20 mutations of each file. To share a session, replace your project path in it with `$ROOT`, and choose another with `--root` when you replay.
+The first command requires every reply to equal the recorded one. The second only requires valid replies, and also sends 20 mutations of each file. A session saved by `--out` has no recorded replies, so its replay only checks that replies are valid.
+
+To share a session, replace your project path in it with `$ROOT`, and choose another with `--root` when you replay.
 
 ## API
 
@@ -102,6 +106,8 @@ const report = await conform({
 });
 if (!report.ok) console.error(report.findings);
 ```
+
+Each finding has a `check` and a `rule`, which together form a stable code such as `fuzz/crash`. The `Rule` type lists every rule. `conform` and `loadManifest` throw if the call or the package is invalid.
 
 `replay`, `readSession`, `writeSession`, `runWireProxy` and `checkNames` are exported too.
 

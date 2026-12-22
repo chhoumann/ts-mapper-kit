@@ -1,13 +1,15 @@
-import { Decoder, encode, type Message } from "../../../src/framing.ts";
+import { Decoder, encode } from "../../../src/framing.ts";
+import type { Message } from "../../../src/protocol.ts";
+import type { ProjectResult } from "../../../src/protocol.ts";
 import type { Transform } from "./transform.ts";
 
 /** Runs a transform as a TS 7.1.2 content mapper on stdio. JS string offsets are UTF-16, so that is the default encoding. */
-export function serve(diagnosticSource: string, transform: Transform, positionEncoding: "utf-8" | "utf-16" = "utf-16") {
+export function serve(diagnosticSource: string, transform: Transform, positionEncoding: "utf-8" | "utf-16" = "utf-16", openProject: (options: unknown) => ProjectResult = () => ({})) {
   const projects = new Map<string, unknown>();
   const decoder = new Decoder();
   const methods: Record<string, (params: any) => unknown> = {
     initialize: () => ({ positionEncoding, diagnosticSource }),
-    openProject: (p) => (projects.set(p.projectHandle, p.options ?? {}), {}),
+    openProject: (p) => (projects.set(p.projectHandle, p.options ?? {}), openProject(p.options)),
     closeProject: (p) => (projects.delete(p.projectHandle), null),
     transform: (p) => {
       try {

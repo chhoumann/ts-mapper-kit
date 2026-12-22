@@ -27,6 +27,7 @@ describe.concurrent("conform", () => {
     test(`kills ${mutant} with ${check}`, async () => {
       const { code, out } = await conform(`mutants/${mutant}`, ...TEMPLATES, "--only", check, "--timeout", "1000");
       expect(out).toContain(expected);
+      expect(out).toContain(`--timeout 1000 --only ${check}`); // the rerun has the limit that a timeout depends on
       expect(code).toBe(1);
     });
 
@@ -52,6 +53,20 @@ describe.concurrent("conform", () => {
     expect(replayed.code).toBe(1);
   });
 
+  test("a check that found nothing to test in the samples is not ok", async () => {
+    const sample = join(SCRATCH, "prose.tmpl");
+    writeFileSync(sample, "Only prose\n");
+    expect((await conform("template", "--sample", sample, "--only", "rename")).out).toMatch(/^skip rename +0 assertions/m);
+  });
+  test("a command that does not exist is named", async () => {
+    const pkg = join(SCRATCH, "no-command");
+    mkdirSync(pkg);
+    writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "m", typescript: { contentMapper: { exec: ["no-such-command"], extensions: [".tmpl"] } } }));
+    const { code, out } = await cli("conform", pkg, ...TEMPLATES);
+    expect(out).toContain('could not start "no-such-command": command not found');
+    expect(code).toBe(1);
+  });
+
   test("drops a byte order mark from a sample, as the host does", async () => {
     const sample = join(SCRATCH, "bom.tmpl");
     const session = join(SCRATCH, "bom");
@@ -64,7 +79,7 @@ describe.concurrent("conform", () => {
 describe.concurrent("replay and proxy", () => {
   test("replays a recorded session byte for byte", async () => {
     const { code, out } = await cli("replay", "test/mappers/markdown", TSC_SESSION);
-    expect(out).toMatch(/^PASS in 2\d replayed requests$/m);
+    expect(out).toMatch(/^PASS in 24 replayed requests, 24 compared with the recording$/m);
     expect(code).toBe(0);
   });
   test("a different mapper fails the comparison and passes without it", async () => {
@@ -90,12 +105,34 @@ describe.concurrent("replay and proxy", () => {
   });
 });
 
+describe.concurrent("--help prints the usage and exits 0", () => {
+  for (const args of [["--help"], ["conform", "--help"], ["conform", "test/mappers/template", "-h"], ["replay", "-h"], ["proxy", "--help"]])
+    test(args.join(" "), async () => {
+      const { code, out } = await cli(...args);
+      expect(out).toMatch(/^Usage:/);
+      expect(code).toBe(0);
+    });
+  test("but not for a flag of the proxied command", async () => {
+    expect((await cli("proxy", join(SCRATCH, "help.jsonl"), "node", "--help")).out).toContain("Usage: node");
+  });
+});
+
 describe.concurrent("usage errors exit 2", () => {
   for (const [name, args, message] of [
     ["no command", [], "missing command"],
     ["a misspelt check, which would otherwise test nothing", ["conform", "test/mappers/template", ...TEMPLATES, "--only", "span"], 'unknown check "span"'],
     ["a seed that is not a number", ["conform", "test/mappers/template", ...TEMPLATES, "--seed", "x"], '--seed needs a non-negative integer, got "x"'],
     ["no samples", ["conform", "test/mappers/template"], "at least one --sample"],
+    ["no mapper", ["conform", ...TEMPLATES], "conform needs a mapper package"],
+    ["samples from a shell glob", ["conform", "test/mappers/template", "--sample", "a.tmpl", "b.tmpl"], 'unexpected argument "b.tmpl"; write --sample before each sample file'],
+    ["a second check, which would replace the first", ["conform", "test/mappers/template", ...TEMPLATES, "--only", "spans", "--only", "rename"], "--only was given more than once"],
+    ["a timeout of 0", ["conform", "test/mappers/template", ...TEMPLATES, "--timeout", "0"], "timeout in milliseconds must be an integer from 1"],
+    ["options that are not JSON", ["conform", "test/mappers/template", ...TEMPLATES, "--options", "{a:1}"], "--options is not valid JSON"],
+    ["options that are not an object", ["conform", "test/mappers/template", ...TEMPLATES, "--options", "3"], "options must be an object, as in tsconfig.json, got 3"],
+    ["a sample that does not exist", ["conform", "test/mappers/template", "--sample", "nope.tmpl"], 'cannot read sample "nope.tmpl": no such file or directory'],
+    ["a mapper package that does not exist", ["conform", "nope", ...TEMPLATES], 'cannot read the mapper package\'s "nope/package.json": no such file or directory'],
+    ["a session that does not exist", ["replay", "test/mappers/template", "nope.jsonl"], 'cannot read session "nope.jsonl": no such file or directory'],
+    ["a proxied command that does not exist", ["proxy", join(SCRATCH, "none.jsonl"), "no-such-command"], 'could not start "no-such-command": command not found'],
     ["an unknown flag", ["replay", "test/mappers/template", TSC_SESSION, "--strict"], "Unknown option '--strict'"],
     ["a package without a mapper", ["conform", ".", ...TEMPLATES], "does not declare typescript.contentMapper.exec"],
   ] as [string, string[], string][])

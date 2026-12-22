@@ -1,5 +1,5 @@
 // LSP-style framing used by TS 7.1.2 content mappers: "Content-Length: N\r\n\r\n" + N bytes of UTF-8 JSON.
-export type Message = { jsonrpc?: string; id?: string | number | null; method?: string; params?: any; result?: any; error?: any };
+import type { Message } from "./protocol.ts";
 
 export function encode(message: unknown): Buffer {
   const body = Buffer.from(JSON.stringify(message), "utf8");

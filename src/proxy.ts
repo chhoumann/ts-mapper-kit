@@ -1,12 +1,15 @@
 import { spawn } from "node:child_process";
 import { appendFileSync, writeFileSync } from "node:fs";
+import { startError } from "./client.ts";
 import { Decoder } from "./framing.ts";
 
 /**
  * Runs a mapper command on this process's stdio and logs both directions to a JSONL session, without altering a byte.
  * Each run overwrites the file, because request ids start over. Resolves with the mapper's exit code.
  */
-export function runWireProxy(file: string, command: string, args: string[] = []): Promise<number> {
+export async function runWireProxy(file: string, command: string, args: string[] = []): Promise<number> {
+  // With the arguments in the wrong order, the file to overwrite would be the mapper itself.
+  if (!file.endsWith(".jsonl")) throw new Error(`the session file must end in .jsonl, got "${file}"`);
   writeFileSync(file, "");
   const child = spawn(command, args, { stdio: ["pipe", "pipe", "inherit"] });
   const started = performance.now();
@@ -30,7 +33,7 @@ export function runWireProxy(file: string, command: string, args: string[] = [])
   process.stdin.on("data", (chunk: Buffer) => (fromHost(chunk), child.stdin.write(chunk))).on("end", () => child.stdin.end());
   child.stdout.on("data", (chunk: Buffer) => (fromMapper(chunk), process.stdout.write(chunk)));
   return new Promise((resolve, reject) => {
-    child.on("error", reject);
+    child.on("error", (error) => reject(new Error(startError(command, error), { cause: error })));
     child.on("close", (code) => resolve(code ?? 1));
   });
 }
