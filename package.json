@@ -31,13 +31,20 @@
   "files": [
     "dist"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "check": "pnpm build && tsc --noEmit && oxlint --deny-warnings && knip && vitest run",
     "record": "node test/record.ts",
-    "prepack": "pnpm build"
+    "prepack": "pnpm build",
+    "version-packages": "changeset version",
+    "release:check": "pnpm check",
+    "release": "npm publish --provenance"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.2.0",
     "@types/node": "^24.19.5",
     "knip": "6.56.0",
     "oxlint": "1.98.0",
