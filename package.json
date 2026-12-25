@@ -36,7 +36,8 @@
   },
   "scripts": {
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
-    "check": "pnpm build && tsc --noEmit && oxlint --deny-warnings && knip && vitest run",
+    "lint": "tsc --noEmit && oxlint --deny-warnings && knip",
+    "check": "pnpm build && pnpm lint && vitest run",
     "record": "node test/record.ts",
     "prepack": "pnpm build",
     "version-packages": "changeset version",
